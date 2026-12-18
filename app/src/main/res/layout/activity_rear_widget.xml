@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- 底层静默小组件数据/车控通道容器（永不直接展示原生小组件） -->
+    <FrameLayout
+        android:id="@+id/widgetHostContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0"
+        android:clickable="false"
+        android:focusable="false" />
+
+    <!-- 唯一展示层：满屏铺满 904×572 背屏的暗夜极简车控界面（前景自动避让左侧物理双摄挖孔） -->
+    <include
+        android:id="@+id/studioCard"
+        layout="@layout/view_rear_studio_card"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- 触控即时视觉反馈圆点（不拦截任何底层点击事件） -->
+    <View
+        android:id="@+id/touchFeedbackDot"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:alpha="0"
+        android:background="@drawable/bg_clock_pill"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <!-- 左滑/点击时钟或右侧白点呼出的快捷浮层 -->
+    <LinearLayout
+        android:id="@+id/quickMenuOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#E60B0E14"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:padding="20dp"
+        android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnReloadWidget"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="10dp"
+            android:layout_weight="1"
+            android:text="重新同步车控"
+            android:textSize="12sp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnCloseRear"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="关闭背屏"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+</FrameLayout>

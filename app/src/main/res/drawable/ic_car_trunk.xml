@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 掀背开启后备箱的车身侧影（参考图样式） -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M2.5,15.5C2.5,13.8 4.2,13 6.2,12.6L9.8,9.8C10.9,9 12.4,8.8 14.2,8.8H15.5M18.2,7L21.5,11.2M19.8,12.5H20.8C21.3,12.5 21.6,12.9 21.6,13.5V15.5C21.6,16.1 21.2,16.5 20.6,16.5H19.4M9.5,16.5H15.2M5.2,16.5H3.4C2.9,16.5 2.5,16.1 2.5,15.5Z"
+        android:strokeColor="#F2FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.5" />
+    <!-- 前后轮 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.3,16.5m-1.9,0a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0"
+        android:strokeColor="#F2FFFFFF"
+        android:strokeWidth="1.5" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M17.3,16.5m-1.9,0a1.9,1.9 0 1,0 3.8,0a1.9,1.9 0 1,0 -3.8,0"
+        android:strokeColor="#F2FFFFFF"
+        android:strokeWidth="1.5" />
+</vector>

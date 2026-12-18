@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="86dp"
+    android:viewportWidth="240"
+    android:viewportHeight="86">
+    <!-- 地面接触柔和暗影 -->
+    <path
+        android:fillColor="#40000000"
+        android:pathData="M18,71C18,67 66,64 120,64C174,64 222,67 222,71C222,76 174,79 120,79C66,79 18,76 18,71Z" />
+    <path
+        android:fillColor="#88000000"
+        android:pathData="M34,69C34,66.5 72,65 120,65C168,65 206,66.5 206,69C206,71.5 168,73 120,73C72,73 34,71.5 34,69Z" />
+    <!-- 溜背轿跑暗夜主体轮廓 -->
+    <path
+        android:fillColor="#0B1018"
+        android:pathData="M18,54C18,45 23,39 33,37L65,33.5C82,19 104,14 133,14C160,14 182,22.5 201,35.5L218,39C222.5,40 225,44.5 225,51V60C225,63.5 222,65.5 217,65.5H200C200,56.5 192.5,49.5 183.5,49.5C174.5,49.5 167,56.5 167,65.5H74C74,56.5 66.5,49.5 57.5,49.5C48.5,49.5 41,56.5 41,65.5H24C20,65.5 18,62 18,54Z" />
+    <!-- 车顶流线冷光高光 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,37.5L66,34C83,19.5 105,14.5 133,14.5C159,14.5 181,23 200,36L216.5,39.5"
+        android:strokeColor="#6F89A8"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.3" />
+    <!-- 车身腰线反光 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,47.5C68,45 152,44 216,46.5"
+        android:strokeColor="#2A3A4F"
+        android:strokeLineCap="round"
+        android:strokeWidth="0.9" />
+    <!-- 深色侧窗玻璃 -->
+    <path
+        android:fillColor="#162130"
+        android:pathData="M74,34.5C88,22.5 108,18.5 132,18.5C154,18.5 171,24.5 186,34.5H74Z" />
+    <!-- 侧窗下沿镀铬微光 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M74,34.8H186"
+        android:strokeColor="#485E78"
+        android:strokeWidth="0.8" />
+    <!-- 前后立体轮毂 -->
+    <path
+        android:fillColor="#06090D"
+        android:pathData="M57.5,63m-12,0a12,12 0 1,0 24,0a12,12 0 1,0 -24,0"
+        android:strokeColor="#3E5066"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="#121A24"
+        android:pathData="M57.5,63m-6.5,0a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0"
+        android:strokeColor="#5A708A"
+        android:strokeWidth="0.8" />
+    <path
+        android:fillColor="#06090D"
+        android:pathData="M183.5,63m-12,0a12,12 0 1,0 24,0a12,12 0 1,0 -24,0"
+        android:strokeColor="#3E5066"
+        android:strokeWidth="1.6" />
+    <path
+        android:fillColor="#121A24"
+        android:pathData="M183.5,63m-6.5,0a6.5,6.5 0 1,0 13,0a6.5,6.5 0 1,0 -13,0"
+        android:strokeColor="#5A708A"
+        android:strokeWidth="0.8" />
+</vector>

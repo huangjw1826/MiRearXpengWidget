@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/studioCardRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clickable="true"
+    android:focusable="true">
+
+    <!-- 底层：无边框满屏暗夜车库棚拍渐变背景（铺满整块 904×572 背屏，含左侧双摄后方） -->
+    <View
+        android:id="@+id/studioFullBackground"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_rear_studio_full" />
+
+    <!-- 前景安全内容区：左侧由代码动态设置物理挖孔安全内边距 (cutoutLeftPx) -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/contentSafeArea"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <!-- 左上：大字续航里程 -->
+        <LinearLayout
+            android:id="@+id/llOdometerRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="14dp"
+            android:gravity="bottom"
+            android:orientation="horizontal"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:id="@+id/tvStudioOdometer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:includeFontPadding="false"
+                android:text="--"
+                android:textColor="#FFFFFF"
+                android:textSize="26sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvStudioUnit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:layout_marginBottom="2.5dp"
+                android:includeFontPadding="false"
+                android:text="km"
+                android:textColor="#98A8BC"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <!-- 续航下方电量进度条 -->
+        <FrameLayout
+            android:id="@+id/flBatteryTrack"
+            android:layout_width="68dp"
+            android:layout_height="3.5dp"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/bg_battery_track"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/llOdometerRow">
+
+            <View
+                android:id="@+id/viewBatteryFill"
+                android:layout_width="50dp"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_battery_fill_green" />
+        </FrameLayout>
+
+        <!-- 右上：半透明磨砂胶囊时钟（预留右上物理圆角边距） -->
+        <TextClock
+            android:id="@+id/clockPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_clock_pill"
+            android:format12Hour="HH:mm"
+            android:format24Hour="HH:mm"
+            android:paddingStart="10dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="3dp"
+            android:textColor="#F0FFFFFF"
+            android:textSize="11.5sp"
+            android:textStyle="bold"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- 车牌/车型 · 更新时间 + 刷新图标（整行可点击刷新） -->
+        <LinearLayout
+            android:id="@+id/llMetaRefresh"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="14dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/flBatteryTrack">
+
+            <TextView
+                android:id="@+id/tvStudioMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="小鹏汽车 · 点击刷新"
+                android:textColor="#C6D2E0"
+                android:textSize="10.5sp" />
+
+            <ImageView
+                android:id="@+id/ivStudioRefresh"
+                android:layout_width="12dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="5dp"
+                android:contentDescription="刷新车辆状态"
+                android:src="@drawable/ic_car_refresh" />
+        </LinearLayout>
+
+        <!-- 中部棚拍聚光灯底衬 -->
+        <View
+            android:id="@+id/viewCarSpotlight"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/bg_car_spotlight"
+            app:layout_constraintBottom_toTopOf="@id/llActionRow"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/llMetaRefresh" />
+
+        <!-- 中部车模展示区 -->
+        <ImageView
+            android:id="@+id/ivStudioCar"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_marginStart="2dp"
+            android:layout_marginTop="0dp"
+            android:layout_marginEnd="10dp"
+            android:layout_marginBottom="0dp"
+            android:contentDescription="小鹏车辆视图"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_xpeng_silhouette"
+            app:layout_constraintBottom_toTopOf="@id/llActionRow"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/llMetaRefresh" />
+
+        <!-- 右侧边缘圆形小白点指示器 -->
+        <View
+            android:id="@+id/pageDot"
+            android:layout_width="5dp"
+            android:layout_height="5dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_page_dot"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- 底部 4 枚解耦车控按钮行 -->
+        <LinearLayout
+            android:id="@+id/llActionRow"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_marginBottom="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="2dp"
+            android:paddingEnd="10dp"
+            android:weightSum="4"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <ImageButton
+                android:id="@+id/btnCarLock"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_studio_btn_ripple"
+                android:contentDescription="解闭锁"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_car_lock" />
+
+            <ImageButton
+                android:id="@+id/btnCarAc"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_studio_btn_ripple"
+                android:contentDescription="空调"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_car_ac" />
+
+            <ImageButton
+                android:id="@+id/btnCarTrunk"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_studio_btn_ripple"
+                android:contentDescription="后备箱"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_car_trunk" />
+
+            <ImageButton
+                android:id="@+id/btnCarFind"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_studio_btn_ripple"
+                android:contentDescription="寻车/哨兵"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_car_binoculars" />
+        </LinearLayout>
+
+        <!-- 底部居中细横条装饰 -->
+        <View
+            android:layout_width="32dp"
+            android:layout_height="2.5dp"
+            android:layout_marginBottom="4dp"
+            android:background="#45FFFFFF"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+</FrameLayout>

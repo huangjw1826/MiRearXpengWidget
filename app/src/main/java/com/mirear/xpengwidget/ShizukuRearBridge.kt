@@ -8,9 +8,10 @@ import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.os.RemoteException
+import android.app.ActivityOptions
+import android.content.Intent
+import android.os.Build
 import android.util.Log
-import android.view.Display
 import rikka.shizuku.Shizuku
 
 data class DisplayInfoItem(
@@ -54,6 +55,7 @@ object ShizukuRearBridge {
             } else {
                 null
             }
+            mainHandler.removeCallbacks(bindTimeout)
             shellService = bound
             isBinding = false
             synchronized(pendingCallbacks) {
@@ -64,7 +66,7 @@ object ShizukuRearBridge {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             shellService = null
-            isBinding = false
+            failBinding()
         }
     }
 
@@ -127,6 +129,7 @@ object ShizukuRearBridge {
             pendingCallbacks.add(callback)
             if (!isBinding) {
                 isBinding = true
+                mainHandler.postDelayed(bindTimeout, 4500)
                 try {
                     Shizuku.bindUserService(serviceArgs, connection)
                 } catch (t: Throwable) {
@@ -152,83 +155,124 @@ object ShizukuRearBridge {
         }
     }
 
+    private val bindTimeout = Runnable { if (isBinding) failBinding() }
+
+    private fun failBinding() {
+        mainHandler.removeCallbacks(bindTimeout)
+        isBinding = false
+        val callbacks = synchronized(pendingCallbacks) {
+            pendingCallbacks.toList().also { pendingCallbacks.clear() }
+        }
+        callbacks.forEach { it(null) }
+    }
+
+    fun candidates(context: Context) = listDisplays(context).filter {
+        it.displayId > 0 && maxOf(it.width, it.height) == 904 && minOf(it.width, it.height) == 572
+    }
+
     fun detectRearDisplayId(context: Context): Int {
+        val candidates = candidates(context)
         val saved = RearPrefs.getRearDisplayId(context)
-        val displays = listDisplays(context)
-        if (saved > 0 && displays.any { it.displayId == saved }) {
-            return saved
-        }
-        val nonDefault = displays.filter { it.displayId != Display.DEFAULT_DISPLAY }
-        val exactMatch = nonDefault.firstOrNull {
-            val maxDim = maxOf(it.width, it.height)
-            val minDim = minOf(it.width, it.height)
-            maxDim in 800..1100 && minDim in 450..700
-        }
-        return exactMatch?.displayId ?: nonDefault.firstOrNull()?.displayId ?: 1
+        return candidates.singleOrNull { it.displayId == saved }?.displayId
+            ?: candidates.singleOrNull()?.displayId ?: -1
     }
 
-    private fun launchWithRetry(
-        componentFlatName: String,
-        displayId: Int,
-        allowPackageFallback: Boolean,
-        retried: Boolean = false,
-        onResult: (Boolean, String) -> Unit
-    ) {
-        withShellService { service ->
-            if (service == null) {
-                onResult(false, "Shizuku 未运行或未授权")
-                return@withShellService
-            }
-            Thread {
-                try {
-                    if (!service.asBinder().pingBinder()) {
-                        throw RemoteException("Binder dead")
-                    }
-                    val res = service.launchAndMoveToDisplay(componentFlatName, displayId, allowPackageFallback)
-                    if (res.startsWith("OK:")) {
-                        onResult(true, res)
-                    } else {
-                        onResult(false, res)
-                    }
-                } catch (e: RemoteException) {
-                    shellService = null
-                    isBinding = false
-                    if (!retried) {
-                        launchWithRetry(componentFlatName, displayId, allowPackageFallback, true, onResult)
-                    } else {
-                        onResult(false, "Shizuku 连接中断，请重试: ${e.message}")
-                    }
-                } catch (e: Exception) {
-                    onResult(false, "Shizuku 调用异常: ${e.message}")
-                }
-            }.start()
+    private var pending: ((Boolean, String) -> Unit)? = null
+    private var target = -1
+    private var viaShell = false
+    private val timeout = Runnable { complete(false, "未确认背屏已打开，请重试") }
+
+    private fun complete(ok: Boolean, message: String) {
+        val callback = pending ?: return
+        pending = null
+        mainHandler.removeCallbacks(timeout)
+        WidgetHostHolder.isPushingToRear = false
+        if (!ok) {
+            target = -1
+            WidgetHostHolder.onRearCloseRequested?.invoke()
         }
+        WidgetHostHolder.onRearStateChanged?.invoke()
+        callback(ok, message)
     }
 
-    /**
-     * 将本应用的 RearWidgetActivity 推送到小米 17 Pro 背屏显示。
-     */
-    fun launchRearWidgetActivity(
-        context: Context,
-        displayId: Int = detectRearDisplayId(context),
-        onResult: (Boolean, String) -> Unit
-    ) {
+    fun isRequestedDisplay(id: Int) = id > 0 && id == target
+
+    fun onDisplayed(context: Context, id: Int) {
+        if (pending == null || !isRequestedDisplay(id)) return
+        context.getSharedPreferences("rear_route", 0).edit()
+            .putString("system", Build.FINGERPRINT).putBoolean("shell", viaShell).apply()
+        complete(true, "背屏已打开")
+    }
+
+    fun directAllowed(context: Context, id: Int): Boolean? = runCatching {
+        context.getSystemService(android.app.ActivityManager::class.java)?.isActivityStartAllowedOnDisplay(
+            context, id, Intent(context, RearWidgetActivity::class.java)
+        )
+    }.getOrNull()
+
+    fun toggle(context: Context, result: (Boolean, String) -> Unit) {
+        if (pending != null) return result(false, "正在开启背屏")
+        if (WidgetHostHolder.isRearActive) {
+            WidgetHostHolder.onRearCloseRequested?.invoke()
+            return result(false, "正在关闭背屏")
+        }
+        if (WidgetHostHolder.getBoundProviderInfo(context) == null)
+            return result(false, "请在主屏绑定小鹏车控 V2")
+        target = detectRearDisplayId(context)
+        if (target < 1) return result(false, "未确认 904 × 572 背屏，请检查显示设备")
+        val app = context.applicationContext
+        val mode = RearPrefs.launchMode(app)
+        val last = app.getSharedPreferences("rear_route", 0)
+        pending = result
         WidgetHostHolder.isPushingToRear = true
-        mainHandler.post { WidgetHostHolder.onRearStateChanged?.invoke() }
+        WidgetHostHolder.problem = null
+        WidgetHostHolder.onRearStateChanged?.invoke()
+        mainHandler.postDelayed(timeout, 12000)
+        viaShell = mode == 2 || (mode == 0 && last.getString("system", "") == Build.FINGERPRINT &&
+            last.getBoolean("shell", false) && hasShizukuPermission())
+        if (!viaShell && directAllowed(context, target) == false) {
+            if (mode == 1) return complete(false, "系统未允许直接启动背屏")
+            viaShell = true
+        }
+        if (!viaShell) {
+            try {
+                val options = ActivityOptions.makeBasic().setLaunchDisplayId(target)
+                context.startActivity(Intent(context, RearWidgetActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), options.toBundle())
+                return // Wait for the actual display, never start twice on an ambiguous timeout.
+            } catch (e: RuntimeException) {
+                if (mode != 0 || (e !is SecurityException && e !is IllegalArgumentException))
+                    return complete(false, "系统未允许直接启动背屏")
+            }
+        }
+        moveWithShizuku(result)
+    }
 
-        val component = "${context.packageName}/${RearWidgetActivity::class.java.name}"
-        launchWithRetry(component, displayId, false) { ok, detail ->
-            if (ok) {
-                mainHandler.postDelayed({
-                    WidgetHostHolder.onRearReloadRequested?.invoke()
-                }, 250)
-                onResult(true, "已推送小鹏车控至背屏 (Display $displayId)")
-            } else {
-                if (!WidgetHostHolder.isRearActive) {
-                    WidgetHostHolder.isPushingToRear = false
-                    mainHandler.post { WidgetHostHolder.onRearStateChanged?.invoke() }
+    // HyperOS can accept the launch but place the task on the main screen.
+    // Move that task only after the Activity confirms where it actually landed.
+    fun onWrongDisplay(context: Context, actualId: Int) {
+        val result = pending ?: return
+        if (viaShell || actualId < 0 || actualId == target) return
+        if (actualId != 0 || RearPrefs.launchMode(context) != 0 ||
+            detectRearDisplayId(context) != target) {
+            complete(false, "系统未将页面打开到指定背屏")
+            return
+        }
+        moveWithShizuku(result)
+    }
+
+    private fun moveWithShizuku(result: (Boolean, String) -> Unit) {
+        viaShell = true
+        val id = target
+        withShellService { service ->
+            if (pending !== result) return@withShellService
+            if (service == null) return@withShellService complete(false, "请启动并授权 Shizuku")
+            kotlin.concurrent.thread {
+                val response = runCatching { service.launchAndMoveToDisplay(id) }.getOrNull()
+                mainHandler.post {
+                    if (pending === result && response?.startsWith("OK:") != true)
+                        complete(false, "背屏启动失败，请检查 Shizuku")
                 }
-                onResult(false, "背屏推送失败: $detail")
             }
         }
     }

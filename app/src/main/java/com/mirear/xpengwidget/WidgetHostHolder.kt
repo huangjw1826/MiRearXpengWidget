@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
-import android.content.pm.PackageManager
 import android.widget.RemoteViews
 
 /**
@@ -14,6 +13,9 @@ import android.widget.RemoteViews
  */
 class ObservingAppWidgetHostView(context: Context) : AppWidgetHostView(context) {
     var onRemoteViewsUpdated: ((ObservingAppWidgetHostView) -> Unit)? = null
+
+    // The invisible host must never receive touches underneath the preview.
+    override fun dispatchTouchEvent(event: android.view.MotionEvent) = false
 
     override fun updateAppWidget(remoteViews: RemoteViews?) {
         super.updateAppWidget(remoteViews)
@@ -54,6 +56,7 @@ object WidgetHostHolder {
 
     @Volatile
     var latestCarState: XpengCarState? = null
+    var problem: String? = null
 
     var onRearStateChanged: (() -> Unit)? = null
     var onRearReloadRequested: (() -> Unit)? = null
@@ -97,10 +100,10 @@ object WidgetHostHolder {
         }
     }
 
-    fun cleanupOrphanIds(keepId: Int) {
+    fun cleanupOrphanIds(keepId: Int, pendingId: Int) {
         try {
             for (id in appWidgetHost.appWidgetIds) {
-                if (id != keepId) {
+                if (id != keepId && id != pendingId) {
                     deleteWidgetId(id)
                 }
             }
@@ -111,7 +114,7 @@ object WidgetHostHolder {
     fun getBoundProviderInfo(context: Context): AppWidgetProviderInfo? {
         val widgetId = RearPrefs.getWidgetId(context)
         if (widgetId <= 0) return null
-        return appWidgetManager.getAppWidgetInfo(widgetId)
+        return appWidgetManager.getAppWidgetInfo(widgetId)?.takeIf(::isXpengWidget)
     }
 
     fun createBoundHostView(context: Context, forRear: Boolean = false): AppWidgetHostView? {
@@ -121,10 +124,10 @@ object WidgetHostHolder {
         startListeningSafe()
         val widgetId = RearPrefs.getWidgetId(context)
         if (widgetId <= 0) return null
-        val info = appWidgetManager.getAppWidgetInfo(widgetId) ?: return null
+        val info = getBoundProviderInfo(context) ?: return null
         val hostCtx = context.createConfigurationContext(context.resources.configuration)
         val view = appWidgetHost.createView(hostCtx, widgetId, info).apply {
-            setAppWidget(widgetId, info)
+            importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
         // 幂等触发 startListening，确保系统服务立即把最新 RemoteViews 推送给当前绑定视图
         try {
@@ -134,42 +137,9 @@ object WidgetHostHolder {
         return view
     }
 
-    fun describeProvider(pm: PackageManager, info: AppWidgetProviderInfo): String {
-        val simpleName = info.provider.className.substringAfterLast('.')
-        return when (simpleName) {
-            "WidgetProviderWideV2" -> "车控卡片 V2 (4×2，含车模与4个车控键) ★推荐背屏"
-            "WidgetProviderLarge" -> "大号全功能车控卡片 (4×4)"
-            "WidgetProviderWide" -> "经典宽条车控卡片 (4×2)"
-            "WidgetProviderSmall" -> "小号续航卡片 (2×2)"
-            else -> "${info.loadLabel(pm)} ($simpleName)"
-        }
-    }
+    fun providers() = appWidgetManager.installedProviders.filter(::isXpengWidget)
 
-    private fun xpengPriority(info: AppWidgetProviderInfo): Int {
-        return when (info.provider.className.substringAfterLast('.')) {
-            "WidgetProviderWideV2" -> 0
-            "WidgetProviderLarge" -> 1
-            "WidgetProviderWide" -> 2
-            "WidgetProviderSmall" -> 3
-            else -> 4
-        }
-    }
-
-    /**
-     * 获取所有已安装的桌面小组件，并将小鹏汽车相关小组件排在最前（优先背屏推荐的 V2 4×2 车控卡片）。
-     */
-    fun getInstalledProvidersSorted(): List<AppWidgetProviderInfo> {
-        val all = appWidgetManager.installedProviders
-        return all.sortedWith(
-            compareByDescending<AppWidgetProviderInfo> { isXpengWidget(it) }
-                .thenBy { if (isXpengWidget(it)) xpengPriority(it) else 99 }
-                .thenBy { it.provider.packageName }
-                .thenBy { it.provider.className }
-        )
-    }
-
-    fun isXpengWidget(info: AppWidgetProviderInfo): Boolean {
-        val pkg = info.provider.packageName.lowercase()
-        return pkg.contains("xiaopeng") || pkg.contains("xpeng")
-    }
+    internal fun isXpengWidget(info: AppWidgetProviderInfo) =
+        info.provider.packageName == "com.xiaopeng.mycarinfo" &&
+            info.provider.className == "com.xiaopeng.common.car.widget.provider.WidgetProviderWideV2"
 }

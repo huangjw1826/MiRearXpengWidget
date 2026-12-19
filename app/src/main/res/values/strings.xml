@@ -1,7 +1,4 @@
 <resources>
     <string name="app_name">小米背屏 · 小鹏车控</string>
     <string name="tile_label">背屏小鹏车控</string>
-    <string name="status_shizuku_ready">Shizuku 已连接且已授权（免 Root 就绪）</string>
-    <string name="status_shizuku_no_perm">Shizuku 已运行，请点击授权</string>
-    <string name="status_shizuku_missing">未检测到 Shizuku，请先通过无线调试激活 Shizuku</string>
 </resources>

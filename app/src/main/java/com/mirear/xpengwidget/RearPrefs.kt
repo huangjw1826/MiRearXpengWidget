@@ -15,6 +15,12 @@ object RearPrefs {
     private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
     private const val KEY_USE_REAL_CAR_IMAGE = "use_real_car_image"
 
+    fun launchMode(context: Context) = prefs(context).getInt("launch_mode", 0)
+    fun pressMode(context: Context) = prefs(context).getInt("press_mode", 0)
+    fun setModes(context: Context, launch: Int, press: Int) {
+        prefs(context).edit().putInt("launch_mode", launch).putInt("press_mode", press).apply()
+    }
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
@@ -44,7 +50,7 @@ object RearPrefs {
     }
 
     fun isKeepScreenOn(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_KEEP_SCREEN_ON, true)
+        prefs(context).getBoolean(KEY_KEEP_SCREEN_ON, false)
 
     fun setKeepScreenOn(context: Context, keep: Boolean) {
         prefs(context).edit().putBoolean(KEY_KEEP_SCREEN_ON, keep).apply()

@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 查询小鹏汽车及已安装桌面小组件列表 -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <queries>
+        <package android:name="com.xiaopeng.mycarinfo" />
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
 
     <application
         android:name=".MiRearApp"
@@ -28,11 +29,10 @@
             android:name=".RearWidgetActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:taskAffinity="com.mirear.xpengwidget.rear"
+            android:taskAffinity="${applicationId}.rear"
             android:excludeFromRecents="true"
             android:resizeableActivity="true"
             android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode"
             android:theme="@style/Theme.MiRearXpengWidget.RearFullscreen" />
 

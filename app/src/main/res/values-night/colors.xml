@@ -1,0 +1,7 @@
+<resources>
+    <color name="action_blue">#83B4FF</color>
+    <color name="action_label">#0B1528</color>
+    <color name="page_surface">#090A0C</color>
+    <color name="group_surface">#191B20</color>
+    <color name="service_warning">#FFBB66</color>
+</resources>

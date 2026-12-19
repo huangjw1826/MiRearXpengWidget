@@ -22,9 +22,13 @@ data class XpengCarState(
     val vehicleName: String,
     val updateTime: String,
     val carBitmap: Bitmap?,
-    val isReloading: Boolean,
+    val isReloading: Boolean
+)
+
+data class WidgetFrame(
+    val state: XpengCarState,
     val refreshView: View?,
-    val actionViews: List<View>
+    val actionViews: Map<Int, View>
 )
 
 /**
@@ -35,7 +39,7 @@ data class XpengCarState(
  */
 object XpengWidgetDataExtractor {
 
-    fun extract(root: ViewGroup): XpengCarState {
+    fun extract(root: ViewGroup): WidgetFrame {
         var odometer = ""
         var socPercent = -1
         var socTextPercent = -1
@@ -46,7 +50,7 @@ object XpengWidgetDataExtractor {
         var isReloading = false
         var refreshView: View? = null
         val actionMap = linkedMapOf<Int, View>()
-        var controlButtonsContainer: ViewGroup? = null
+        val duplicates = mutableSetOf<Int>()
 
         fun traverse(view: View) {
             val entryName = safeEntryName(view)
@@ -84,7 +88,7 @@ object XpengWidgetDataExtractor {
                     }
                 }
                 "img_widget_car" -> {
-                    if (view is ImageView && view.drawable != null) {
+                    if (RearPrefs.isUseRealCarImage(root.context) && view is ImageView && view.drawable != null) {
                         carBitmap = drawableToBitmap(view.drawable)
                     }
                 }
@@ -96,14 +100,9 @@ object XpengWidgetDataExtractor {
                 "widget_refresh" -> {
                     refreshView = view
                 }
-                "ic_widget_1" -> actionMap[0] = view
-                "ic_widget_2" -> actionMap[1] = view
-                "ic_widget_3" -> actionMap[2] = view
-                "ic_widget_4" -> actionMap[3] = view
-                "widget_control_buttons" -> {
-                    if (view is ViewGroup) {
-                        controlButtonsContainer = view
-                    }
+                "ic_widget_1", "ic_widget_2", "ic_widget_3", "ic_widget_4" -> {
+                    val slot = entryName.last().digitToInt() - 1
+                    if (actionMap.put(slot, view) != null) duplicates.add(slot)
                 }
             }
 
@@ -116,34 +115,12 @@ object XpengWidgetDataExtractor {
 
         traverse(root)
 
-        if (socPercent < 0) {
-            socPercent = if (socTextPercent >= 0) socTextPercent else 80
-        }
-
-        val actionViews = if (actionMap.isNotEmpty()) {
-            actionMap.entries.sortedBy { it.key }.map { it.value }
-        } else {
-            val container = controlButtonsContainer
-            if (container != null) {
-                (0 until container.childCount)
-                    .map { container.getChildAt(it) }
-                    .filter { it.isClickable }
-            } else {
-                emptyList()
-            }
-        }
-
-        return XpengCarState(
-            odometer = odometer,
-            socPercent = socPercent,
-            isLowBattery = isLowBattery,
-            vehicleName = vehicleName,
-            updateTime = updateTime,
-            carBitmap = carBitmap,
-            isReloading = isReloading,
-            refreshView = refreshView,
-            actionViews = actionViews
+        duplicates.forEach(actionMap::remove)
+        val state = XpengCarState(
+            odometer, if (socPercent < 0) socTextPercent else socPercent,
+            isLowBattery, vehicleName, updateTime, carBitmap, isReloading
         )
+        return WidgetFrame(state, refreshView, actionMap)
     }
 
     private fun safeEntryName(view: View): String? {

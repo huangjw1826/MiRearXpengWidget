@@ -6,6 +6,5 @@ class MiRearApp : Application() {
     override fun onCreate() {
         super.onCreate()
         WidgetHostHolder.init(this)
-        WidgetHostHolder.cleanupOrphanIds(RearPrefs.getWidgetId(this))
     }
 }

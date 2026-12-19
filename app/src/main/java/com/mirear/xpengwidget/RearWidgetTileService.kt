@@ -12,18 +12,14 @@ class RearWidgetTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
-            state = if (ShizukuRearBridge.hasShizukuPermission()) {
-                Tile.STATE_INACTIVE
-            } else {
-                Tile.STATE_UNAVAILABLE
-            }
+            state = if (WidgetHostHolder.isRearActive) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }
     }
 
     override fun onClick() {
         super.onClick()
-        ShizukuRearBridge.launchRearWidgetActivity(applicationContext) { ok, msg ->
+        ShizukuRearBridge.toggle(applicationContext) { ok, msg ->
             mainExecutor.execute {
                 qsTile?.apply {
                     state = if (ok) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE

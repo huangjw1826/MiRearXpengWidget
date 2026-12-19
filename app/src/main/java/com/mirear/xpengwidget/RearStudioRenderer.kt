@@ -32,19 +32,19 @@ object RearStudioRenderer {
 
         if (!isBound) {
             binding.tvStudioOdometer.text = "--"
-            binding.tvStudioMeta.text = "未绑定小鹏小组件 · 请先在主屏选择"
+            binding.tvStudioMeta.text = "等待绑定小鹏车控"
             binding.viewBatteryFill.setBackgroundResource(R.drawable.bg_battery_fill_green)
             binding.ivStudioCar.setImageResource(R.drawable.ic_xpeng_silhouette)
-            updateBatteryWidth(binding, 65)
+            updateBatteryWidth(binding, 0)
             return
         }
 
         if (state == null) {
             binding.tvStudioOdometer.text = "--"
-            binding.tvStudioMeta.text = "小鹏汽车 · 点击刷新同步"
+            binding.tvStudioMeta.text = "正在同步车况"
             binding.viewBatteryFill.setBackgroundResource(R.drawable.bg_battery_fill_green)
             binding.ivStudioCar.setImageResource(R.drawable.ic_xpeng_silhouette)
-            updateBatteryWidth(binding, 75)
+            updateBatteryWidth(binding, 0)
             return
         }
 
@@ -62,8 +62,8 @@ object RearStudioRenderer {
             state.vehicleName.isNotBlank() && state.updateTime.isNotBlank() ->
                 "${state.vehicleName} · ${state.updateTime}"
             state.updateTime.isNotBlank() -> state.updateTime
-            state.vehicleName.isNotBlank() -> "${state.vehicleName} · 点击刷新"
-            else -> "小鹏汽车 · 点击刷新"
+            state.vehicleName.isNotBlank() -> "${state.vehicleName}"
+            else -> "小鹏汽车"
         }
         binding.tvStudioMeta.text = metaText
 
@@ -79,8 +79,8 @@ object RearStudioRenderer {
         binding.flBatteryTrack.post {
             val trackW = binding.flBatteryTrack.width
             if (trackW > 0) {
-                val pct = socPercent.coerceIn(5, 100)
-                val targetW = (trackW * (pct / 100f)).roundToInt().coerceAtLeast(4)
+                val pct = socPercent.coerceIn(0, 100)
+                val targetW = (trackW * (pct / 100f)).roundToInt()
                 val lp = binding.viewBatteryFill.layoutParams
                 if (lp.width != targetW) {
                     lp.width = targetW

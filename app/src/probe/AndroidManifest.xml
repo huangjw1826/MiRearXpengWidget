@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" tools:node="remove"/>
+    <application android:label="背屏检测" android:name="android.app.Application"
+        tools:replace="android:label,android:name">
+        <provider android:name="rikka.shizuku.ShizukuProvider" tools:node="remove"/>
+        <activity android:name=".MainActivity" tools:node="remove" />
+        <activity android:name=".RearWidgetActivity" tools:node="remove" />
+        <service android:name=".RearWidgetTileService" tools:node="remove" />
+        <activity android:name=".ProbeActivity" android:exported="true" />
+        <activity android:name=".ProbeTarget" android:exported="false"
+            android:taskAffinity="${applicationId}.test" android:excludeFromRecents="true" />
+    </application>
+</manifest>

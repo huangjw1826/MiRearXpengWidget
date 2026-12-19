@@ -5,11 +5,12 @@ import android.appwidget.AppWidgetHostView
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.view.Display
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -24,7 +25,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import com.mirear.xpengwidget.databinding.ActivityRearWidgetBinding
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -38,7 +38,99 @@ class RearWidgetActivity : AppCompatActivity() {
     private lateinit var binding: ActivityRearWidgetBinding
     private var currentHostView: AppWidgetHostView? = null
     private var latestCarState: XpengCarState? = null
-    private lateinit var gestureDetector: GestureDetector
+    private var frame: WidgetFrame? = null
+    private val incompatible = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            WidgetHostHolder.problem = "无法确认小鹏组件兼容性，背屏已停止"
+            WidgetHostHolder.latestCarState = null
+            finish()
+        }
+    }
+
+    private val screens by lazy { getSystemService(DisplayManager::class.java)!! }
+    private var watchedId = -1
+    private var watcher: IRearShellService? = null
+    private var sleeping = false
+    private var wakeSequence = 0
+
+    private fun canRestore(id: Int) = !isFinishing && !isDestroyed &&
+        !WidgetHostHolder.isPushingToRear && !hasWindowFocus() &&
+        ShizukuRearBridge.isRequestedDisplay(id) && display?.displayId == id &&
+        screens.getDisplay(id)?.state == Display.STATE_ON && RearPrefs.launchMode(this) != 1
+
+    private val restoreAfterWake = Runnable {
+        val id = watchedId
+        val task = taskId
+        val sequence = wakeSequence
+        if (!canRestore(id)) return@Runnable
+        ShizukuRearBridge.withShellService { service ->
+            if (service != null) mainHandler.post {
+                if (sequence == wakeSequence && canRestore(id)) {
+                    kotlin.concurrent.thread {
+                        runCatching { service.restoreRearTask(id, task) }
+                    }
+                }
+            }
+        }
+    }
+
+    private val screenListener = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) {
+            if (id == watchedId) finish()
+        }
+        override fun onDisplayChanged(id: Int) {
+            if (id != watchedId || isFinishing || isDestroyed) return
+            val state = screens.getDisplay(id)?.state ?: return
+            if (state == Display.STATE_OFF || state == Display.STATE_DOZE ||
+                state == Display.STATE_DOZE_SUSPEND) {
+                sleeping = true
+                wakeSequence++
+                mainHandler.removeCallbacks(restoreAfterWake)
+            } else if (sleeping && state == Display.STATE_ON) {
+                sleeping = false
+                mainHandler.postDelayed(restoreAfterWake, 450)
+            }
+        }
+    }
+
+    private val verifyPlacement = Runnable {
+        if (!isFinishing && !isDestroyed)
+            ShizukuRearBridge.onWrongDisplay(this, display?.displayId ?: -1)
+    }
+    private val displayCheck = Runnable { checkDisplay() }
+
+    private fun checkDisplay() {
+        mainHandler.removeCallbacks(displayCheck)
+        if (isFinishing || isDestroyed) return
+        val id = display?.displayId ?: -1
+        if (ShizukuRearBridge.isRequestedDisplay(id)) {
+            if (watchedId != id) {
+                watchedId = id
+                screens.registerDisplayListener(screenListener, mainHandler)
+                screenListener.onDisplayChanged(id)
+                if (RearPrefs.launchMode(this) != 1 && ShizukuRearBridge.hasShizukuPermission()) {
+                    ShizukuRearBridge.withShellService { service ->
+                        if (service != null && !isFinishing && !isDestroyed &&
+                            runCatching { service.watchRear(id, taskId) }.getOrDefault(false)) {
+                            watcher = service
+                            screens.unregisterDisplayListener(screenListener)
+                            mainHandler.removeCallbacks(restoreAfterWake)
+                        }
+                    }
+                }
+            }
+            mainHandler.removeCallbacks(verifyPlacement)
+            binding.root.visibility = View.VISIBLE
+            ShizukuRearBridge.onDisplayed(this, id)
+        } else {
+            binding.root.visibility = View.INVISIBLE
+            if (WidgetHostHolder.isPushingToRear) {
+                if (!mainHandler.hasCallbacks(verifyPlacement)) mainHandler.postDelayed(verifyPlacement, 650)
+                mainHandler.postDelayed(displayCheck, 120)
+            } else finish()
+        }
+    }
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var refreshSpinAnimator: ObjectAnimator? = null
@@ -64,7 +156,6 @@ class RearWidgetActivity : AppCompatActivity() {
         }
 
         WidgetHostHolder.isRearActive = true
-        WidgetHostHolder.isPushingToRear = false
         WidgetHostHolder.onRearReloadRequested = {
             runOnUiThread {
                 applyLayoutPreferences()
@@ -72,13 +163,14 @@ class RearWidgetActivity : AppCompatActivity() {
             }
         }
         WidgetHostHolder.onRearLayoutChanged = {
-            runOnUiThread { applyLayoutPreferences() }
+            runOnUiThread { configureRearWindow(); applyLayoutPreferences(); setupStudioControls() }
         }
         WidgetHostHolder.onRearCloseRequested = {
             runOnUiThread { finish() }
         }
         WidgetHostHolder.onRearStateChanged?.invoke()
 
+        binding.root.visibility = View.INVISIBLE
         setupGesturesAndQuickMenu()
         setupStudioControls()
         applyLayoutPreferences()
@@ -93,16 +185,19 @@ class RearWidgetActivity : AppCompatActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        checkDisplay()
         hideSystemBars()
         applyLayoutPreferences()
         attachBoundWidget()
     }
 
     override fun onDestroy() {
-        clearPendingFeedback(flashSuccess = false)
+        runCatching { watcher?.stopWatching(taskId) }
+        if (watchedId > 0 && watcher == null) screens.unregisterDisplayListener(screenListener)
+        mainHandler.removeCallbacksAndMessages(null)
+        clearPendingFeedback()
         (currentHostView as? ObservingAppWidgetHostView)?.onRemoteViewsUpdated = null
         WidgetHostHolder.isRearActive = false
-        WidgetHostHolder.isPushingToRear = false
         WidgetHostHolder.onRearReloadRequested = null
         WidgetHostHolder.onRearLayoutChanged = null
         WidgetHostHolder.onRearCloseRequested = null
@@ -112,6 +207,7 @@ class RearWidgetActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        checkDisplay()
         hideSystemBars()
         WidgetHostHolder.startListeningSafe()
         applyLayoutPreferences()
@@ -127,7 +223,8 @@ class RearWidgetActivity : AppCompatActivity() {
 
     private fun configureRearWindow() {
         setShowWhenLocked(true)
-        setTurnScreenOn(true)
+        setTurnScreenOn(false)
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (RearPrefs.isKeepScreenOn(this)) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -175,62 +272,44 @@ class RearWidgetActivity : AppCompatActivity() {
             toggleQuickMenu(false)
         }
 
-        gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            override fun onFling(
-                e1: MotionEvent?,
-                e2: MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                if (e1 == null) return false
-                val dx = e2.x - e1.x
-                val dy = e2.y - e1.y
-                if (abs(dx) > abs(dy) && abs(dx) > 80) {
-                    if (dx < 0) {
-                        toggleQuickMenu(true)
-                        return true
-                    } else if (binding.quickMenuOverlay.isVisible) {
-                        toggleQuickMenu(false)
-                        return true
-                    }
-                }
-                return false
-            }
-        })
     }
 
     private fun setupStudioControls() {
         binding.studioCard.llMetaRefresh.setOnClickListener {
-            val refreshTarget = latestCarState?.refreshView
-            if (refreshTarget == null) {
-                Toast.makeText(this, "请先在主屏绑定小鹏车控卡片 V2", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            startRefreshSpin()
-            refreshTarget.performClick()
+            if (!isClickPending && frame?.refreshView?.performClick() == true) startRefreshSpin()
         }
-
-        val actionButtons = listOf(
-            binding.studioCard.btnCarLock,
-            binding.studioCard.btnCarAc,
-            binding.studioCard.btnCarTrunk,
-            binding.studioCard.btnCarFind
-        )
-        actionButtons.forEachIndexed { index, button ->
-            button.setOnClickListener {
-                val target = latestCarState?.actionViews?.getOrNull(index)
-                if (target == null) {
-                    Toast.makeText(this, "请先在主屏绑定小鹏车控卡片 V2", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
+        val card = binding.studioCard
+        val mode = RearPrefs.pressMode(this)
+        listOf(card.btnCarLock, card.btnCarAc, card.btnCarTrunk, card.btnCarFind)
+            .forEachIndexed { index, button ->
+                val hold = ControlPolicy.needsHold(mode, index)
+                button.setOnClickListener {
+                    if (hold) Toast.makeText(this, "长按以操作", Toast.LENGTH_SHORT).show()
+                    else dispatchAction(button, index)
                 }
-                triggerButtonPulse(button)
-                target.performClick()
+                button.setOnLongClickListener {
+                    if (hold) dispatchAction(button, index)
+                    hold
+                }
+                button.isLongClickable = hold
+                button.stateDescription = if (hold) "长按操作" else "点按操作"
             }
-        }
+    }
+
+    private fun dispatchAction(button: ImageButton, index: Int) {
+        if (isFinishing || isClickPending || !hasWindowFocus() ||
+            !ShizukuRearBridge.isRequestedDisplay(display?.displayId ?: -1)) return
+        val host = currentHostView ?: return
+        if (host.appWidgetId != RearPrefs.getWidgetId(this)) return
+        val current = frame ?: return
+        val target = current.actionViews[index] ?: return
+        if (!target.isAttachedToWindow || !target.isEnabled || !target.isShown ||
+            !target.hasOnClickListeners()) return
+        if (target.performClick()) triggerButtonPulse(button)
     }
 
     private fun startRefreshSpin() {
-        clearPendingFeedback(flashSuccess = false)
+        clearPendingFeedback()
         isClickPending = true
         refreshSpinAnimator = ObjectAnimator.ofFloat(
             binding.studioCard.ivStudioRefresh,
@@ -247,7 +326,7 @@ class RearWidgetActivity : AppCompatActivity() {
     }
 
     private fun triggerButtonPulse(button: ImageButton) {
-        clearPendingFeedback(flashSuccess = false)
+        clearPendingFeedback()
         isClickPending = true
         activePendingButton = button
 
@@ -266,12 +345,12 @@ class RearWidgetActivity : AppCompatActivity() {
     }
 
     private fun schedulePendingTimeout() {
-        val runnable = Runnable { clearPendingFeedback(flashSuccess = false) }
+        val runnable = Runnable { clearPendingFeedback() }
         pendingTimeoutRunnable = runnable
         mainHandler.postDelayed(runnable, 4000L)
     }
 
-    private fun clearPendingFeedback(flashSuccess: Boolean) {
+    private fun clearPendingFeedback() {
         pendingTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
         pendingTimeoutRunnable = null
 
@@ -283,16 +362,7 @@ class RearWidgetActivity : AppCompatActivity() {
         activePendingButton = null
         isClickPending = false
 
-        if (btn != null) {
-            if (flashSuccess) {
-                btn.imageTintList = ColorStateList.valueOf(0xFF32D74B.toInt())
-                mainHandler.postDelayed({
-                    btn.imageTintList = null
-                }, 600L)
-            } else {
-                btn.imageTintList = null
-            }
-        }
+        btn?.imageTintList = null
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -300,7 +370,6 @@ class RearWidgetActivity : AppCompatActivity() {
             binding.root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
             showTouchFeedback(ev.rawX, ev.rawY)
         }
-        gestureDetector.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -373,11 +442,15 @@ class RearWidgetActivity : AppCompatActivity() {
     private fun attachBoundWidget() {
         (currentHostView as? ObservingAppWidgetHostView)?.onRemoteViewsUpdated = null
         binding.widgetHostContainer.removeAllViews()
+        frame = null
+        mainHandler.removeCallbacks(incompatible)
         currentHostView = null
         latestCarState = null
 
         val hostView = WidgetHostHolder.createBoundHostView(this, forRear = true)
         if (hostView == null) {
+            WidgetHostHolder.latestCarState = null
+            finish()
             RearStudioRenderer.bind(
                 binding = binding.studioCard,
                 state = null,
@@ -409,7 +482,20 @@ class RearWidgetActivity : AppCompatActivity() {
     }
 
     private fun syncStudioFromHostView(hostView: ViewGroup, fromRemoteUpdate: Boolean) {
-        val state = XpengWidgetDataExtractor.extract(hostView)
+        if (hostView !== currentHostView || isDestroyed || isFinishing) return
+        val update = XpengWidgetDataExtractor.extract(hostView)
+        val state = update.state
+        val valid = ControlPolicy.complete(update.actionViews.keys)
+        frame = update.takeIf { valid && !state.isReloading }
+        if (valid) mainHandler.removeCallbacks(incompatible)
+        else {
+            latestCarState = null
+            WidgetHostHolder.latestCarState = null
+            if (state.isReloading) mainHandler.removeCallbacks(incompatible)
+            else if (!mainHandler.hasCallbacks(incompatible)) mainHandler.postDelayed(incompatible, 8000)
+            RearStudioRenderer.bind(binding.studioCard, null, false, RearPrefs.isShowClockPill(this))
+            return
+        }
         latestCarState = state
         WidgetHostHolder.updateCarState(state)
 
@@ -422,7 +508,7 @@ class RearWidgetActivity : AppCompatActivity() {
         )
 
         if (fromRemoteUpdate && isClickPending && !state.isReloading) {
-            clearPendingFeedback(flashSuccess = true)
+            clearPendingFeedback()
         }
     }
 
